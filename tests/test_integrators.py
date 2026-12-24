@@ -10,8 +10,10 @@ from jaxnbody import (
     OrbitSeed,
     PhaseState,
     ReferenceOrbits,
+    RungeKuttaIntegrator,
     SymplecticIntegrator,
 )
+from jaxnbody.integrators import VectorField
 
 
 def closure_error(*, integrator: SymplecticIntegrator, step_count: int) -> float:
@@ -85,3 +87,27 @@ def test_integrating_backwards_returns_to_the_initial_state(
         state=forward, masses=seed.masses, duration=-2.0, step_count=500
     )
     np.testing.assert_allclose(back.to_vector(), seed.state.to_vector(), atol=1e-10)
+
+
+class RotationField(VectorField):
+    """Uniform rotation of every body's position into its momentum, with unit frequency."""
+
+    def derivative(self, *, vector: Array, masses: Array) -> Array:
+        """Return the derivative of the harmonic motion ``q' = p``, ``p' = -q``."""
+        half: int = vector.shape[0] // 2
+        return jnp.concatenate([vector[half:], -vector[:half]])
+
+
+def test_runge_kutta_scheme_is_fourth_order_on_a_known_solution() -> None:
+    integrator: RungeKuttaIntegrator = RungeKuttaIntegrator(field=RotationField())
+    start: PhaseState = PhaseState(
+        positions=jnp.array([[1.0, 0.0], [0.0, -0.5]]), momenta=jnp.array([[0.0, 0.3], [0.2, 0.0]])
+    )
+    exact: Array = jnp.cos(1.0) * start.positions + jnp.sin(1.0) * start.momenta
+    errors: list[float] = []
+    for step_count in (10, 20):
+        end: PhaseState = integrator.flow(
+            state=start, masses=jnp.ones(2), duration=1.0, step_count=step_count
+        )
+        errors.append(float(jnp.max(jnp.abs(end.positions - exact))))
+    assert 14.0 < errors[0] / errors[1] < 18.0

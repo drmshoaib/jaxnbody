@@ -1,4 +1,6 @@
-"""Newtonian gravity for point masses, with forces obtained by automatic differentiation."""
+"""Hamiltonian point-mass systems, with forces obtained by automatic differentiation."""
+
+from abc import ABC, abstractmethod
 
 import jax
 import jax.numpy as jnp
@@ -8,12 +10,67 @@ from jax import Array
 from jaxnbody.state import PhaseState
 
 
-class GravitationalSystem:
-    """Newtonian N-body system in units set by its gravitational constant.
+class HamiltonianSystem(ABC):
+    """Point masses with kinetic energy ``sum |p_i|^2 / 2 m_i`` and a potential energy.
 
+    A subclass supplies the potential energy. The force is minus its gradient, taken
+    by reverse-mode automatic differentiation, so no force formula is written by hand.
     Masses are passed to each method instead of being stored, so that a caller can
     differentiate any quantity with respect to them.
     """
+
+    @abstractmethod
+    def potential_energy(self, *, positions: Array, masses: Array) -> Array:
+        """Return the potential energy of a configuration.
+
+        Args:
+            positions: Array of shape ``(body_count, dimension)``.
+            masses: Array of shape ``(body_count,)``.
+
+        Returns:
+            A scalar.
+        """
+
+    def kinetic_energy(self, *, momenta: Array, masses: Array) -> Array:
+        """Return the kinetic energy for momenta of shape ``(body_count, dimension)``."""
+        return 0.5 * jnp.sum(jnp.sum(momenta**2, axis=-1) / masses)
+
+    def energy(self, *, state: PhaseState, masses: Array) -> Array:
+        """Return the total energy, the Hamiltonian of the system."""
+        kinetic: Array = self.kinetic_energy(momenta=state.momenta, masses=masses)
+        return kinetic + self.potential_energy(positions=state.positions, masses=masses)
+
+    def force(self, *, positions: Array, masses: Array) -> Array:
+        """Return the force on each body as minus the gradient of the potential energy."""
+
+        def potential(candidate: Array) -> Array:
+            return self.potential_energy(positions=candidate, masses=masses)
+
+        return -jax.grad(potential)(positions)
+
+    def accelerations(self, *, positions: Array, masses: Array) -> Array:
+        """Return the acceleration of each body."""
+        return self.force(positions=positions, masses=masses) / masses[:, None]
+
+    def angular_momentum(self, *, state: PhaseState) -> Array:
+        """Return the total angular momentum of a planar state about the origin."""
+        return jnp.sum(
+            state.positions[..., 0] * state.momenta[..., 1]
+            - state.positions[..., 1] * state.momenta[..., 0]
+        )
+
+    def centre_of_mass(self, *, positions: Array, masses: Array) -> Array:
+        """Return the mass-weighted mean position."""
+        return jnp.sum(masses[:, None] * positions, axis=0) / jnp.sum(masses)
+
+    def moment_of_inertia(self, *, positions: Array, masses: Array) -> Array:
+        """Return the sum of ``m_i |q_i - c|^2`` about the centre of mass ``c``."""
+        centre: Array = self.centre_of_mass(positions=positions, masses=masses)
+        return jnp.sum(masses * jnp.sum((positions - centre) ** 2, axis=-1))
+
+
+class GravitationalSystem(HamiltonianSystem):
+    """Newtonian N-body system in units set by its gravitational constant."""
 
     def __init__(self, *, gravitational_constant: float = 1.0) -> None:
         """Create the system.
@@ -43,44 +100,3 @@ class GravitationalSystem:
         return -self.gravitational_constant * self.mutual_potential(
             positions=positions, masses=masses
         )
-
-    def kinetic_energy(self, *, momenta: Array, masses: Array) -> Array:
-        """Return the kinetic energy for momenta of shape ``(body_count, dimension)``."""
-        return 0.5 * jnp.sum(jnp.sum(momenta**2, axis=-1) / masses)
-
-    def energy(self, *, state: PhaseState, masses: Array) -> Array:
-        """Return the total energy, the Hamiltonian of the system."""
-        kinetic: Array = self.kinetic_energy(momenta=state.momenta, masses=masses)
-        return kinetic + self.potential_energy(positions=state.positions, masses=masses)
-
-    def force(self, *, positions: Array, masses: Array) -> Array:
-        """Return the force on each body as minus the gradient of the potential energy.
-
-        The gradient is taken by reverse-mode automatic differentiation, so no
-        pairwise force formula is written by hand.
-        """
-
-        def potential(candidate: Array) -> Array:
-            return self.potential_energy(positions=candidate, masses=masses)
-
-        return -jax.grad(potential)(positions)
-
-    def accelerations(self, *, positions: Array, masses: Array) -> Array:
-        """Return the acceleration of each body."""
-        return self.force(positions=positions, masses=masses) / masses[:, None]
-
-    def angular_momentum(self, *, state: PhaseState) -> Array:
-        """Return the total angular momentum of a planar state about the origin."""
-        return jnp.sum(
-            state.positions[..., 0] * state.momenta[..., 1]
-            - state.positions[..., 1] * state.momenta[..., 0]
-        )
-
-    def centre_of_mass(self, *, positions: Array, masses: Array) -> Array:
-        """Return the mass-weighted mean position."""
-        return jnp.sum(masses[:, None] * positions, axis=0) / jnp.sum(masses)
-
-    def moment_of_inertia(self, *, positions: Array, masses: Array) -> Array:
-        """Return the sum of ``m_i |q_i - c|^2`` about the centre of mass ``c``."""
-        centre: Array = self.centre_of_mass(positions=positions, masses=masses)
-        return jnp.sum(masses * jnp.sum((positions - centre) ** 2, axis=-1))

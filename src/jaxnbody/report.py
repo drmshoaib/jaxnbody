@@ -1,4 +1,4 @@
-"""The four numerical experiments and the validated record of their results."""
+"""The numerical experiments and the validated record of their results."""
 
 import jax
 import jax.numpy as jnp
@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, NonNegativeInt, PositiveFloat, Posit
 from jaxnbody.central import CentralConfiguration, CentralConfigurationSolver
 from jaxnbody.inference import MassEstimate, MassEstimator
 from jaxnbody.integrators import SymplecticIntegrator
+from jaxnbody.learning import LearningReport, LearningSuite
 from jaxnbody.library import OrbitSeed, ReferenceOrbits
 from jaxnbody.periodic import PeriodicOrbit, PeriodicOrbitSolver
 from jaxnbody.state import PhaseState
@@ -95,25 +96,33 @@ class MassRecoveryResult(BaseModel):
 
 
 class Report(BaseModel):
-    """Results of all four experiments together with the settings that produced them."""
+    """Results of the experiments together with the settings that produced them.
+
+    ``learning`` is absent when the learning experiments were not run.
+    """
 
     settings: ExperimentSettings
     figure_eight: FigureEightResult
     rhombus_family: RhombusFamilyResult
     equal_mass_shapes: EqualMassShapesResult
     mass_recovery: MassRecoveryResult
+    learning: LearningReport | None = None
 
 
 class ExperimentSuite:
     """Run the experiments that exercise each differentiable component."""
 
-    def __init__(self, *, settings: ExperimentSettings | None = None) -> None:
+    def __init__(
+        self, *, settings: ExperimentSettings | None = None, learning: LearningSuite | None = None
+    ) -> None:
         """Create the suite.
 
         Args:
             settings: Experiment sizes. Full-size defaults are used when omitted.
+            learning: Suite of the learning experiments. They are left out when omitted.
         """
         self.settings: ExperimentSettings = settings or ExperimentSettings()
+        self.learning: LearningSuite | None = learning
         self.system: GravitationalSystem = GravitationalSystem(gravitational_constant=1.0)
         self.integrator: SymplecticIntegrator = SymplecticIntegrator(system=self.system, order=4)
         self._keys: Array = jax.random.split(key=jax.random.PRNGKey(seed=self.settings.seed), num=3)
@@ -262,4 +271,5 @@ class ExperimentSuite:
             rhombus_family=self.rhombus_family(),
             equal_mass_shapes=self.equal_mass_shapes(),
             mass_recovery=self.mass_recovery(),
+            learning=None if self.learning is None else self.learning.run(),
         )

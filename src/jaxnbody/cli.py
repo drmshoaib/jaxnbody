@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from jaxnbody.figures import FigureWriter
+from jaxnbody.learning import LearningReport, LearningSettings, LearningSuite
 from jaxnbody.report import ExperimentSettings, ExperimentSuite, Report
 
 
@@ -23,7 +24,14 @@ class CommandLine:
             help="Directory that receives results.json and the figures.",
         )
         self.parser.add_argument(
-            "--quick", action="store_true", help="Use small problem sizes that run in seconds."
+            "--quick",
+            action="store_true",
+            help="Use small problem sizes that run in about a minute.",
+        )
+        self.parser.add_argument(
+            "--skip-learning",
+            action="store_true",
+            help="Leave out the experiments that train neural networks.",
         )
 
     def summary(self, *, report: Report) -> str:
@@ -37,7 +45,25 @@ class CommandLine:
             f"Equal-mass shapes found: {report.equal_mass_shapes.distinct_shape_count}",
             f"Largest mass error: {report.mass_recovery.largest_absolute_error:.2e}",
         ]
+        if report.learning is not None:
+            lines.extend(self.learning_summary(report=report.learning))
         return "\n".join(lines)
+
+    def learning_summary(self, *, report: LearningReport) -> list[str]:
+        """Return the headline numbers of the learning experiments as lines of text."""
+        valid: str = ", ".join(
+            f"{name} {time:.2f}"
+            for name, time in zip(
+                report.forecast.model_names, report.forecast.valid_time, strict=True
+            )
+        )
+        return [
+            f"Learned force error, mean and largest: {report.force_law.mean_relative_error:.2e}, "
+            f"{report.force_law.largest_relative_error:.2e}",
+            f"Valid forecast time: {valid}",
+            f"Rotation numbers under the learned law: {report.learned_orbit.rotation_numbers}",
+            f"Position error by number of bodies: {report.transfer.final_position_error}",
+        ]
 
     def run(self, *, arguments: list[str] | None) -> int:
         """Run the suite and write ``results.json`` and the figures.
@@ -52,7 +78,13 @@ class CommandLine:
         settings: ExperimentSettings = (
             ExperimentSettings.quick() if options.quick else ExperimentSettings()
         )
-        report: Report = ExperimentSuite(settings=settings).run()
+        learning_settings: LearningSettings = (
+            LearningSettings.quick() if options.quick else LearningSettings()
+        )
+        learning: LearningSuite | None = (
+            None if options.skip_learning else LearningSuite(settings=learning_settings)
+        )
+        report: Report = ExperimentSuite(settings=settings, learning=learning).run()
         directory: Path = options.output_directory
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "results.json").write_text(

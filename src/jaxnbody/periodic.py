@@ -6,7 +6,7 @@ import jax
 import jax.numpy as jnp
 from jax import Array
 
-from jaxnbody.integrators import SymplecticIntegrator
+from jaxnbody.integrators import Integrator
 from jaxnbody.linear import TruncatedSolver
 from jaxnbody.settings import NewtonSettings
 from jaxnbody.state import PhaseState
@@ -33,7 +33,7 @@ class PeriodicOrbitSolver:
     def __init__(
         self,
         *,
-        integrator: SymplecticIntegrator,
+        integrator: Integrator,
         masses: Array,
         step_count: int,
         settings: NewtonSettings | None = None,
@@ -46,7 +46,7 @@ class PeriodicOrbitSolver:
             step_count: Number of integration steps per period.
             settings: Newton settings. Defaults are used when omitted.
         """
-        self.integrator: SymplecticIntegrator = integrator
+        self.integrator: Integrator = integrator
         self.masses: Array = masses
         self.step_count: int = step_count
         self.settings: NewtonSettings = settings or NewtonSettings()
