@@ -100,7 +100,7 @@ uv run jaxnbody --output-directory results
 
 The 30 tests check behaviour against results that are known independently: the pairwise force law, the order of convergence of each scheme, conservation of energy and angular momentum, time reversibility, symplecticity of the monodromy matrix, the Lagrange triangle for unequal masses, the rhombus closed form, and recovery of known masses. Coverage is 100%.
 
-JAX no longer publishes wheels for Intel Macs after version 0.4.38, so `pyproject.toml` pins that release on that platform and leaves other platforms free.
+The project pins JAX 0.4.38, the last release with wheels for Intel Macs, where it was developed. That release supports Python 3.12 and 3.13, and `.python-version` selects 3.13.
 
 ## References
 
