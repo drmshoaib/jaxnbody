@@ -12,6 +12,7 @@ from jaxnbody.learning import (
     LearnedOrbitResult,
     LearningReport,
     SampleEfficiencyResult,
+    SensitivityResult,
     TrainingDataResult,
 )
 from jaxnbody.report import (
@@ -267,7 +268,9 @@ class FigureWriter:
             x_label="",
             y_label="attraction between unit masses",
         )
-        self._style(axes=lower, title="", x_label="distance r", y_label="learned / Newton")
+        self._style(
+            axes=lower, title="", x_label="distance r", y_label="relative error of the force"
+        )
         distances: np.ndarray = np.asarray(result.distances)
         newtonian: np.ndarray = np.asarray(result.newtonian)
         for axes in (upper, lower):
@@ -287,7 +290,7 @@ class FigureWriter:
         upper.minorticks_off()
         upper.tick_params(which="both", labelbottom=False)
         upper.annotate(
-            text="Newton, 1/r² (grey)\nlearned, mean of the ensemble (blue)",
+            text="Newton, 1/r² (grey)\nlearned, after Gauss-Newton (blue)",
             xy=(0.97, 0.93),
             xycoords="axes fraction",
             ha="right",
@@ -303,31 +306,24 @@ class FigureWriter:
             color=self._SECONDARY_INK,
             fontsize=8,
         )
-        lower.axhline(y=1.0, color=self._REFERENCE, linewidth=1.0)
-        lower.fill_between(
-            distances,
-            np.asarray(result.ensemble_low) / newtonian,
-            np.asarray(result.ensemble_high) / newtonian,
-            color=self._SERIES,
-            alpha=0.25,
-            linewidth=0,
+        errors: np.ndarray = np.clip(
+            np.abs(np.asarray([result.first_stage_mean, result.ensemble_mean]) / newtonian - 1.0),
+            a_min=1e-6,
+            a_max=1.0,
         )
-        lower.plot(
-            distances,
-            np.asarray(result.ensemble_mean) / newtonian,
-            color=self._SERIES,
-            linewidth=2.0,
+        for curve, colour in zip(errors, (self._MODEL_COLOURS[1], self._SERIES), strict=True):
+            lower.plot(distances, curve, color=colour, linewidth=2.0)
+        lower.set_yscale(value="log")
+        lower.set_ylim(bottom=1e-6, top=1.0)
+        lower.set_xlim(left=distances[0], right=distances[-1])
+        self._end_labels(
+            axes=lower,
+            x=distances[-1],
+            heights=errors[:, -1].tolist(),
+            names=["after Adam", "after Gauss-Newton"],
+            gap=0.16,
         )
-        lower.set_ylim(bottom=0.9, top=1.1)
-        lower.annotate(
-            text="band: spread of the ensemble",
-            xy=(0.97, 0.9),
-            xycoords="axes fraction",
-            ha="right",
-            va="top",
-            color=self._SECONDARY_INK,
-            fontsize=8,
-        )
+        figure.subplots_adjust(left=0.13, right=0.8, top=0.93, bottom=0.1)
         return self._save(figure=figure, name="learned_force.png")
 
     def write_forecast(self, *, result: ForecastResult) -> Path:
@@ -444,8 +440,63 @@ class FigureWriter:
         panel[1].set_ylim(bottom=-0.5, top=0.58)
         return self._save(figure=panel[0], name="learned_figure_eight.png")
 
+    def write_sensitivity(self, *, result: SensitivityResult, orbit: LearnedOrbitResult) -> Path:
+        """Draw both rotation numbers of the figure-eight against the force exponent."""
+        figure: Figure = Figure(figsize=(9.6, 4.2), dpi=160, facecolor=self._SURFACE)
+        panels: tuple[Axes, Axes] = (figure.add_subplot(1, 2, 1), figure.add_subplot(1, 2, 2))
+        exponents: np.ndarray = 2.0 + np.asarray(result.exponent_shifts)
+        curves: tuple[list[float], list[float]] = (
+            result.first_rotation_number,
+            result.second_rotation_number,
+        )
+        learned: tuple[list[float], ...] = (
+            orbit.first_stage_rotation_numbers,
+            orbit.rotation_numbers,
+            orbit.noise_free_rotation_numbers,
+        )
+        colours: tuple[str, ...] = (*self._MODEL_COLOURS[1::-1], self._MODEL_COLOURS[2])
+        for index, (axes, title) in enumerate(
+            zip(panels, ("First rotation number", "Second rotation number"), strict=True)
+        ):
+            self._style(axes=axes, title=title, x_label="exponent p of the force 1/r^p", y_label="")
+            axes.plot(exponents, curves[index], color=self._REFERENCE, linewidth=2.0)
+            axes.plot(
+                [2.0],
+                [orbit.newtonian_rotation_numbers[index]],
+                marker="o",
+                markersize=7,
+                color=self._INK,
+                markeredgecolor=self._SURFACE,
+                markeredgewidth=1.5,
+            )
+            levels: list[float] = [
+                numbers[index] if len(numbers) == 2 else float("nan") for numbers in learned
+            ]
+            for level, colour in zip(levels, colours, strict=True):
+                axes.axhline(y=level, color=colour, linewidth=1.6)
+            axes.set_xlim(left=exponents[0], right=exponents[-1])
+            self._end_labels(
+                axes=axes,
+                x=exponents[-1],
+                heights=np.nan_to_num(np.asarray(levels), nan=axes.get_ylim()[0]).tolist(),
+                names=["after Adam", "after Gauss-Newton", "noise-free control"],
+                gap=0.08,
+            )
+            axes.ticklabel_format(axis="x", useOffset=False)
+        panels[0].annotate(
+            text="exact power laws (grey line)\nNewton, p = 2 (dot)\nlearned laws (level lines)",
+            xy=(0.04, 0.95),
+            xycoords="axes fraction",
+            ha="left",
+            va="top",
+            color=self._SECONDARY_INK,
+            fontsize=8,
+        )
+        figure.subplots_adjust(left=0.07, right=0.84, wspace=0.8, bottom=0.14, top=0.88)
+        return self._save(figure=figure, name="rotation_sensitivity.png")
+
     def write_learning(self, *, report: LearningReport) -> list[Path]:
-        """Write the five figures of the learning experiments and return their paths."""
+        """Write the six figures of the learning experiments and return their paths."""
         return [
             self.write_training_data(result=report.data),
             self.write_force_law(result=report.force_law, data=report.data),
@@ -454,6 +505,7 @@ class FigureWriter:
                 result=report.sample_efficiency, horizon=report.forecast.horizon
             ),
             self.write_learned_orbit(result=report.learned_orbit),
+            self.write_sensitivity(result=report.sensitivity, orbit=report.learned_orbit),
         ]
 
     def write_all(self, *, report: Report) -> list[Path]:

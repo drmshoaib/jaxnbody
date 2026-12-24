@@ -20,6 +20,7 @@ LEARNING_FIGURES: tuple[str, ...] = (
     "forecast_comparison.png",
     "sample_efficiency.png",
     "learned_figure_eight.png",
+    "rotation_sensitivity.png",
 )
 
 

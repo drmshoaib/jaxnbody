@@ -2,9 +2,16 @@
 
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from jax import Array
 
-from jaxnbody import GravitationalSystem, OrbitSeed, PhaseState, ReferenceOrbits
+from jaxnbody import (
+    GravitationalSystem,
+    OrbitSeed,
+    PhaseState,
+    PowerLawSystem,
+    ReferenceOrbits,
+)
 
 
 def test_force_matches_the_pairwise_newtonian_sum() -> None:
@@ -60,3 +67,32 @@ def test_phase_state_survives_a_round_trip_through_a_flat_vector() -> None:
     )
     np.testing.assert_array_equal(rebuilt.positions, state.positions)
     np.testing.assert_array_equal(rebuilt.momenta, state.momenta)
+
+
+def test_power_law_force_falls_off_with_the_chosen_exponent() -> None:
+    system: PowerLawSystem = PowerLawSystem(force_exponent=2.5, gravitational_constant=2.0)
+    masses: Array = jnp.array([1.5, 0.8])
+    pulls: list[float] = []
+    for distance in (1.0, 2.0):
+        force: Array = system.force(
+            positions=jnp.array([[0.0, 0.0], [distance, 0.0]]), masses=masses
+        )
+        pulls.append(float(force[0, 0]))
+    assert pulls[0] == pytest.approx(2.0 * 1.5 * 0.8)
+    assert pulls[0] / pulls[1] == pytest.approx(2.0**2.5)
+
+
+def test_power_law_with_exponent_two_is_newtonian_gravity() -> None:
+    seed: OrbitSeed = ReferenceOrbits.unequal_triple()
+    newtonian: Array = GravitationalSystem(gravitational_constant=1.0).force(
+        positions=seed.state.positions, masses=seed.masses
+    )
+    power_law: Array = PowerLawSystem(force_exponent=2.0).force(
+        positions=seed.state.positions, masses=seed.masses
+    )
+    assert float(jnp.max(jnp.abs(power_law - newtonian))) < 1e-13
+
+
+def test_power_law_rejects_the_logarithmic_case() -> None:
+    with pytest.raises(ValueError, match="force_exponent"):
+        PowerLawSystem(force_exponent=1.0)

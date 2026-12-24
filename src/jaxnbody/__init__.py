@@ -16,10 +16,11 @@ from jaxnbody.library import OrbitSeed, ReferenceOrbits
 from jaxnbody.linear import TruncatedSolver
 from jaxnbody.networks import MultilayerPerceptron
 from jaxnbody.periodic import PeriodicOrbit, PeriodicOrbitSolver
+from jaxnbody.refinement import GaussNewtonRefiner, RefinedModel, RefinementSettings
 from jaxnbody.report import ExperimentSettings, ExperimentSuite, Report
 from jaxnbody.settings import LeastSquaresSettings, NewtonSettings
 from jaxnbody.state import PhaseState
-from jaxnbody.system import GravitationalSystem, HamiltonianSystem
+from jaxnbody.system import GravitationalSystem, HamiltonianSystem, PowerLawSystem
 from jaxnbody.training import RolloutTrainer, TrainedModel, TrainingSettings
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "ExperimentSettings",
     "ExperimentSuite",
     "FigureWriter",
+    "GaussNewtonRefiner",
     "GravitationalSystem",
     "HamiltonianSystem",
     "LeastSquaresSettings",
@@ -41,6 +43,9 @@ __all__ = [
     "PeriodicOrbit",
     "PeriodicOrbitSolver",
     "PhaseState",
+    "PowerLawSystem",
+    "RefinedModel",
+    "RefinementSettings",
     "ReferenceModel",
     "ReferenceOrbits",
     "Report",

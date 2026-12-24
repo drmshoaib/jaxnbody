@@ -58,10 +58,22 @@ class CommandLine:
             )
         )
         return [
-            f"Learned force error, mean and largest: {report.force_law.mean_relative_error:.2e}, "
+            "Learned force error after Adam, mean and largest: "
+            f"{report.force_law.first_stage_mean_relative_error:.2e}, "
+            f"{report.force_law.first_stage_largest_relative_error:.2e}",
+            "Learned force error after Gauss-Newton, mean and largest: "
+            f"{report.force_law.mean_relative_error:.2e}, "
             f"{report.force_law.largest_relative_error:.2e}",
             f"Valid forecast time: {valid}",
-            f"Rotation numbers under the learned law: {report.learned_orbit.rotation_numbers}",
+            f"Valid forecast time of the refined pair potential: "
+            f"{report.forecast.refined_valid_time:.2f}",
+            "Rotation numbers under the learned law after Adam: "
+            f"{report.learned_orbit.first_stage_rotation_numbers}",
+            "Rotation numbers under the learned law after Gauss-Newton: "
+            f"{report.learned_orbit.rotation_numbers}",
+            "Rotation numbers from the noise-free control: "
+            f"{report.learned_orbit.noise_free_rotation_numbers}",
+            f"Newtonian rotation numbers: {report.learned_orbit.newtonian_rotation_numbers}",
             f"Position error by number of bodies: {report.transfer.final_position_error}",
         ]
 

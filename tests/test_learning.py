@@ -27,8 +27,13 @@ def test_report_records_the_settings_and_the_training_data(learning: LearningRep
 def test_training_lowers_the_loss_and_brackets_the_mean_force(learning: LearningReport) -> None:
     force = learning.force_law
     assert len(force.distances) == SETTINGS.grid_size
-    assert force.final_loss < 0.3 * force.initial_loss
+    assert force.first_stage_loss < 0.3 * force.initial_loss
+    assert force.refined_loss <= force.first_stage_loss
     assert 0.0 < force.mean_relative_error <= force.largest_relative_error < 1.0
+    assert force.mean_relative_error < force.first_stage_mean_relative_error
+    assert len(force.first_stage_mean) == SETTINGS.grid_size
+    assert force.largest_member_spread >= 0.0
+    assert force.fitted_exponent < 0.0
     for low, mean, high in zip(
         force.ensemble_low, force.ensemble_mean, force.ensemble_high, strict=True
     ):
@@ -44,8 +49,14 @@ def test_every_model_is_scored_at_every_sample_size(learning: LearningReport) ->
     for valid_times in learning.sample_efficiency.valid_time:
         assert len(valid_times) == len(SETTINGS.sample_sizes)
         assert all(0.0 <= time <= horizon + 1e-9 for time in valid_times)
-    for curve in learning.forecast.position_error + learning.forecast.energy_error:
+    refined_curves: list[list[float]] = [
+        learning.forecast.refined_position_error,
+        learning.forecast.refined_energy_error,
+    ]
+    for curve in learning.forecast.position_error + learning.forecast.energy_error + refined_curves:
+        assert len(curve) == SETTINGS.test_step_count
         assert all(0.0 <= error <= 1e3 for error in curve)
+    assert 0.0 <= learning.forecast.refined_valid_time <= horizon + 1e-9
 
 
 def test_pair_potential_keeps_the_energy_better_than_the_vector_field(
@@ -60,6 +71,24 @@ def test_figure_eight_is_recomputed_under_both_laws(learning: LearningReport) ->
     assert len(orbit.residual_history) >= 1
     assert orbit.newtonian_rotation_numbers == pytest.approx([0.0084, 0.2981], abs=5e-3)
     assert 0.0 <= orbit.curve_distance <= 1e3
+    assert len(orbit.member_rotation_numbers) == SETTINGS.ensemble_size
+    for numbers in (orbit.first_stage_rotation_numbers, orbit.noise_free_rotation_numbers):
+        assert all(0.0 < number <= 0.5 for number in numbers)
+
+
+def test_rotation_numbers_respond_to_the_exponent_of_the_force(learning: LearningReport) -> None:
+    sensitivity = learning.sensitivity
+    orbit = learning.learned_orbit
+    assert sensitivity.exponent_shifts == list(SETTINGS.exponent_shifts)
+    assert sensitivity.first_rotation_number[1] == pytest.approx(
+        orbit.newtonian_rotation_numbers[0], abs=1e-9
+    )
+    assert sensitivity.second_rotation_number[1] == pytest.approx(
+        orbit.newtonian_rotation_numbers[1], abs=1e-9
+    )
+    assert sensitivity.first_slope == pytest.approx(2.45, abs=0.1)
+    assert sensitivity.second_slope == pytest.approx(-1.05, abs=0.1)
+    assert all(deviation < 1e-4 for deviation in sensitivity.multiplier_modulus_deviation)
 
 
 def test_pair_potential_is_applied_to_other_numbers_of_bodies(learning: LearningReport) -> None:

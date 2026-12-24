@@ -100,3 +100,36 @@ class GravitationalSystem(HamiltonianSystem):
         return -self.gravitational_constant * self.mutual_potential(
             positions=positions, masses=masses
         )
+
+
+class PowerLawSystem(HamiltonianSystem):
+    """Point masses that attract with the force ``G m_i m_j / r^p``.
+
+    Newtonian gravity is the case ``p = 2``. Other exponents show how a property
+    of the Newtonian problem responds to a change in the force law.
+    """
+
+    def __init__(self, *, force_exponent: float, gravitational_constant: float = 1.0) -> None:
+        """Create the system.
+
+        Args:
+            force_exponent: The exponent ``p`` of the force.
+            gravitational_constant: Value of G in the chosen units.
+
+        Raises:
+            ValueError: If ``force_exponent`` is one, where the potential is logarithmic.
+        """
+        if force_exponent == 1.0:
+            raise ValueError("force_exponent must differ from one")
+        self.force_exponent: float = force_exponent
+        self.gravitational_constant: float = gravitational_constant
+
+    def potential_energy(self, *, positions: Array, masses: Array) -> Array:
+        """Return the potential energy ``-G sum m_i m_j r^(1 - p) / (p - 1)``."""
+        pairs: tuple[np.ndarray, np.ndarray] = np.triu_indices(n=positions.shape[0], k=1)
+        separations: Array = positions[pairs[0]] - positions[pairs[1]]
+        distances: Array = jnp.sqrt(jnp.sum(separations**2, axis=-1))
+        power: float = self.force_exponent - 1.0
+        return -self.gravitational_constant * jnp.sum(
+            masses[pairs[0]] * masses[pairs[1]] / (power * distances**power)
+        )

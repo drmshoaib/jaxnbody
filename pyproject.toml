@@ -1,6 +1,6 @@
 [project]
 name = "jaxnbody"
-version = "0.2.0"
+version = "0.3.0"
 description = "Differentiable N-body dynamics in JAX: periodic orbits, central configurations and a force law learned from trajectories"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
